@@ -46,8 +46,8 @@ import xml.etree.ElementTree as ET
 # PROJECT PATHS
 # ============================================================
 
-# The script is located in the project root.
-PROJECT_ROOT = Path(__file__).resolve().parent
+# The script is located in src/, so the repository root is its parent directory.
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 IAM_ROOT = PROJECT_ROOT / "data" / "raw" / "IAM"
 

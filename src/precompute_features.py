@@ -1,10 +1,17 @@
 from pathlib import Path
 import os
+import cv2
+import numpy as np
 import torch
 from torch.utils.data import DataLoader
 from torchvision.models import resnet50, ResNet50_Weights
 
-from dataset import DysgraphiaDataset
+from dataset import (
+    DysgraphiaDataset,
+    load_handwriting_crop,
+    extract_pixel_features,
+    FORM_ID_MAP,
+)
 
 
 # ============================================================
@@ -93,7 +100,8 @@ std = torch.tensor(
 # ============================================================
 
 all_image_features = []
-all_opencv_features = []
+all_csv_opencv_features = []
+all_pixel_opencv_features = []
 all_sample_ids = []
 all_image_paths = []
 
@@ -117,9 +125,21 @@ with torch.no_grad():
             image_features.cpu()
         )
 
-        all_opencv_features.append(
+        all_csv_opencv_features.append(
             batch["opencv_features"].cpu()
         )
+
+        for sid, img_p in zip(batch["sample_id"], batch["image_path"]):
+            p = Path(img_p)
+            if not p.is_absolute():
+                p = PROJECT_ROOT / p
+            gray = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
+            if gray is None:
+                raise FileNotFoundError(f"Could not read image for pixel features: {p}")
+            fid = FORM_ID_MAP.get(str(sid).strip(), str(sid).strip())
+            crop_gray = load_handwriting_crop(fid, gray, padding=dataset.padding)
+            pix_vec = extract_pixel_features(crop_gray)
+            all_pixel_opencv_features.append(torch.from_numpy(pix_vec))
 
         all_sample_ids.extend(
             batch["sample_id"]
@@ -144,10 +164,15 @@ image_features = torch.cat(
     dim=0
 )
 
-opencv_features = torch.cat(
-    all_opencv_features,
+csv_opencv_features = torch.cat(
+    all_csv_opencv_features,
     dim=0
 )
+
+pixel_opencv_features = torch.stack(
+    all_pixel_opencv_features,
+    dim=0
+).float()
 
 
 # ============================================================
@@ -155,15 +180,19 @@ opencv_features = torch.cat(
 # ============================================================
 
 assert not torch.isnan(image_features).any() and not torch.isinf(image_features).any(), "NaN/Inf in clean image_features!"
-assert not torch.isnan(opencv_features).any() and not torch.isinf(opencv_features).any(), "NaN/Inf in clean opencv_features!"
+assert not torch.isnan(pixel_opencv_features).any() and not torch.isinf(pixel_opencv_features).any(), "NaN/Inf in clean pixel_opencv_features!"
 
 feature_data = {
     "image_features": image_features,
-    "opencv_features": opencv_features,
+    "opencv_features": pixel_opencv_features,
+    "pixel_opencv_features": pixel_opencv_features,
+    "csv_opencv_features": csv_opencv_features,
     "sample_ids": all_sample_ids,
     "image_paths": all_image_paths,
     "cropped": bool(dataset.crop_handwriting_only),
     "crop_mode": "handwriting_bbox_p30",
+    "interp": "INTER_AREA",
+    "opencv_source": "pixel_only",
 }
 
 
@@ -189,7 +218,7 @@ print("Feature extraction completed.")
 print("=" * 50)
 
 print(f"Image features shape: {image_features.shape}")
-print(f"OpenCV features shape: {opencv_features.shape}")
+print(f"OpenCV features shape: {pixel_opencv_features.shape}")
 print(f"Number of samples: {len(all_sample_ids)}")
 
 print(f"\nSaved to:")

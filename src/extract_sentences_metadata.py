@@ -6,7 +6,7 @@ from pathlib import Path
 # PATHS
 # ============================================================
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 INPUT_FILE = PROJECT_ROOT / "data" / "raw" / "IAM" / "ascii" / "sentences.txt"
 OUTPUT_FILE = PROJECT_ROOT / "data" / "metadata" / "sentences_metadata.csv"
